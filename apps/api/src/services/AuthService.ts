@@ -1,6 +1,6 @@
 import type { Session, User } from '@supabase/supabase-js';
-import { isAdminRole, resolveRoleFromUser } from '../config/admin.js';
-import { createSupabaseAuthClient } from '../config/supabase.js';
+import { isAdminRole, resolveRoleFromMetadata, resolveRoleFromUser } from '../config/admin.js';
+import { createSupabaseAuthClient, supabaseAuthClient } from '../config/supabase.js';
 import type { AuthContext, AuthSessionResponse, AuthUserResponse } from '../types/auth.js';
 import { ProfileService } from './ProfileService.js';
 
@@ -48,14 +48,32 @@ export class AuthService {
   }
 
   async getAuthContext(accessToken: string): Promise<AuthContext> {
-    const authClient = createSupabaseAuthClient();
-    const { data, error } = await authClient.auth.getUser(accessToken);
+    const { data, error } = await supabaseAuthClient.auth.getClaims(accessToken);
+    const claims = data?.claims;
 
-    if (error || !data.user) {
+    if (error || !claims?.sub) {
       throw new Error('Token inválido ou expirado.');
     }
 
-    return this.toAuthContext(data.user, accessToken);
+    const userMetadata = claims.user_metadata as Record<string, unknown> | undefined;
+    const appMetadata = claims.app_metadata as Record<string, unknown> | undefined;
+    const email =
+      typeof claims.email === 'string'
+        ? claims.email
+        : typeof userMetadata?.email === 'string'
+          ? userMetadata.email
+          : null;
+    const role = resolveRoleFromMetadata({
+      ...(appMetadata ? { app_metadata: appMetadata } : {})
+    });
+
+    return {
+      userId: String(claims.sub),
+      email,
+      accessToken,
+      role,
+      isAdmin: isAdminRole(role)
+    };
   }
 
   async getCurrentSession(accessToken: string) {
@@ -99,19 +117,6 @@ export class AuthService {
       email: auth.email,
       role: auth.role,
       is_admin: auth.isAdmin
-    };
-  }
-
-  private toAuthContext(user: User, accessToken: string): AuthContext {
-    const email = this.getUserEmail(user);
-    const role = resolveRoleFromUser(user);
-
-    return {
-      userId: user.id,
-      email,
-      accessToken,
-      role,
-      isAdmin: isAdminRole(role)
     };
   }
 

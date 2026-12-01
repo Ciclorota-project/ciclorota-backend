@@ -6,9 +6,9 @@ export const PROFILE_AVATARS_BUCKET = 'profile-avatars';
 
 export const ALLOWED_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 
-const MAX_FILE_SIZE_BYTES = 12 * 1024 * 1024; // 12 MB — espaço suficiente para fotos Full HD.
+export const MAX_FILE_SIZE_BYTES = 4 * 1024 * 1024; // 4 MB — compatível com o teto de 4.5 MB da Vercel.
 const MAX_FILES_PER_REQUEST = 10;
-const AVATAR_MAX_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB para avatar (já vem cropado do app).
+export const AVATAR_MAX_SIZE_BYTES = 1 * 1024 * 1024; // 1 MB para avatar (redimensionado para 512x512 no app).
 
 const storage = multer.memoryStorage();
 
@@ -55,7 +55,7 @@ export function uploadProfileAvatar(request: Request, response: Response, next: 
     if (error instanceof multer.MulterError) {
       const message =
         error.code === 'LIMIT_FILE_SIZE'
-          ? 'A foto de perfil deve ter no máximo 5 MB.'
+          ? 'A foto de perfil deve ter no máximo 1 MB.'
           : 'Falha ao processar o upload da foto.';
       response.status(400).json({ error: message });
       return;
@@ -78,7 +78,7 @@ export function uploadCheckpointImages(request: Request, response: Response, nex
     if (error instanceof multer.MulterError) {
       const message =
         error.code === 'LIMIT_FILE_SIZE'
-          ? 'Cada imagem deve ter no máximo 12 MB.'
+          ? 'Cada imagem deve ter no máximo 4 MB.'
           : error.code === 'LIMIT_FILE_COUNT'
             ? `Envie no máximo ${MAX_FILES_PER_REQUEST} imagens por vez.`
             : 'Falha ao processar o upload das imagens.';

@@ -50,6 +50,7 @@ export class CheckpointImageService {
         .from(CHECKPOINT_IMAGES_BUCKET)
         .upload(storagePath, file.buffer, {
           contentType: file.mimetype,
+          cacheControl: '31536000',
           upsert: false
         });
 

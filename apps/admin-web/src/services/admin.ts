@@ -16,7 +16,8 @@ import type {
   AdminUsersQuery
 } from '@ciclorota/shared';
 import { API_URL } from '../lib/env';
-import { requestJson } from '../lib/api';
+import { requestJson, type ApiResponse } from '../lib/api';
+import { compressCheckpointImage } from '../lib/imageCompression';
 import { buildCertificatesQueryString, buildCheckinsQueryString, buildUsersQueryString } from '../lib/query';
 
 export function fetchAdminOverview(accessToken: string) {
@@ -92,15 +93,32 @@ export function deleteAdminCheckpoint(accessToken: string, checkpointId: string)
   });
 }
 
-export function uploadCheckpointImages(accessToken: string, checkpointId: string, files: File[]) {
-  const form = new FormData();
-  files.forEach((file) => form.append('files', file));
+export async function uploadCheckpointImages(
+  accessToken: string,
+  checkpointId: string,
+  files: File[]
+): Promise<ApiResponse<CheckpointImage[]>> {
+  const uploaded: CheckpointImage[] = [];
 
-  return requestJson<CheckpointImage[]>(`/admin/checkpoints/${checkpointId}/images`, {
-    method: 'POST',
-    accessToken,
-    body: form
-  });
+  // Comprime no browser e envia 1 arquivo por request para ficar bem abaixo
+  // do limite de 4,5 MB por payload de Serverless Function na Vercel.
+  for (const file of files) {
+    const compressed = await compressCheckpointImage(file);
+    const form = new FormData();
+    form.append('files', compressed);
+
+    const response = await requestJson<CheckpointImage[]>(`/admin/checkpoints/${checkpointId}/images`, {
+      method: 'POST',
+      accessToken,
+      body: form
+    });
+    uploaded.push(...response.data);
+  }
+
+  return {
+    data: uploaded,
+    pagination: null
+  };
 }
 
 /**

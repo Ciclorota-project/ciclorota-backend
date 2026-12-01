@@ -15,33 +15,33 @@ const MIME_EXTENSIONS: Record<string, string> = {
 
 export class ProfileService {
   async getUserProfile(userId: string) {
-    const { data: profile, error: profileError } = await supabaseAdmin
-      .from('profiles')
-      .select('id, full_name, avatar_url')
-      .eq('id', userId)
-      .single();
+    const [profileResult, checkinsResult, certificateResult] = await Promise.all([
+      supabaseAdmin
+        .from('profiles')
+        .select('id, full_name, avatar_url')
+        .eq('id', userId)
+        .single(),
+      supabaseAdmin
+        .from('checkins')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', userId),
+      supabaseAdmin
+        .from('certificates')
+        .select('issued_at')
+        .eq('user_id', userId)
+        .maybeSingle()
+    ]);
 
-    if (profileError) {
+    if (profileResult.error) {
       throw new Error('Perfil não encontrado no sistema.');
     }
 
-    const { count: checkinsCount } = await supabaseAdmin
-      .from('checkins')
-      .select('*', { count: 'exact', head: true })
-      .eq('user_id', userId);
-
-    const { data: certificate } = await supabaseAdmin
-      .from('certificates')
-      .select('issued_at')
-      .eq('user_id', userId)
-      .maybeSingle();
-
     return {
-      ...profile,
+      ...profileResult.data,
       estatisticas: {
-        total_pontos_visitados: checkinsCount || 0,
-        possui_certificado: !!certificate,
-        data_certificado: certificate?.issued_at || null
+        total_pontos_visitados: checkinsResult.count || 0,
+        possui_certificado: !!certificateResult.data,
+        data_certificado: certificateResult.data?.issued_at || null
       }
     };
   }
@@ -133,6 +133,7 @@ export class ProfileService {
       .from(PROFILE_AVATARS_BUCKET)
       .upload(storagePath, file.buffer, {
         contentType: file.mimetype,
+        cacheControl: '31536000',
         upsert: false
       });
 

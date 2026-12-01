@@ -73,6 +73,7 @@ export class CertificateController {
 
       const certificate = await this.certificateService.getCertificateDetailsByCode(code);
 
+      response.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=86400');
       response.json({
         valid: true,
         certificate: {

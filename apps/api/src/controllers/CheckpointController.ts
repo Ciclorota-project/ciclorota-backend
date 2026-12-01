@@ -12,6 +12,7 @@ export class CheckpointController {
   async index(request: Request, response: Response): Promise<void> {
     try {
       const checkpoints = await this.checkpointService.getAllCheckpoints();
+      response.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=86400');
       response.json(checkpoints);
     } catch (error: any) {
       response.status(500).json({ error: error.message || 'Erro ao listar checkpoints.' });

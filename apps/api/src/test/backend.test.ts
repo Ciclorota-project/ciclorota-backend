@@ -8,7 +8,11 @@ process.env.SUPABASE_ANON_KEY ??= 'anon-key';
 
 const { canChangeRole, canManageRole, resolveRoleFromMetadata } = await import('../config/admin.js');
 const { createCorsOptions, getAllowedOrigins, getHealthPayload, getReadinessPayload, isOriginAllowed } = await import('../config/http.js');
+const { supabaseAdmin } = await import('../config/supabase.js');
+const { AVATAR_MAX_SIZE_BYTES, MAX_FILE_SIZE_BYTES } = await import('../config/upload.js');
+const { CheckpointController } = await import('../controllers/CheckpointController.js');
 const { errorHandler, notFoundHandler } = await import('../middleware/errors.js');
+const { SettingsService, clearSettingsCache } = await import('../services/SettingsService.js');
 const { HttpError } = await import('../utils/httpError.js');
 const { parsePaginationQuery } = await import('../utils/pagination.js');
 const { isHttpUrl, isIsoDateString, isUuid } = await import('../utils/validation.js');
@@ -206,11 +210,70 @@ test('CORS restrito permite origem autorizada e expõe os headers de paginação
   process.env.CORS_ALLOWED_ORIGINS = previousCorsOrigins;
 });
 
+test('limites de upload respeitam o teto da Vercel e o redimensionamento de avatar', () => {
+  assert.equal(MAX_FILE_SIZE_BYTES, 4 * 1024 * 1024);
+  assert.equal(AVATAR_MAX_SIZE_BYTES, 1 * 1024 * 1024);
+});
+
+test('CheckpointController aplica Cache-Control de CDN em GET /checkpoints', async () => {
+  const controller = new CheckpointController();
+  const fakeService = {
+    getAllCheckpoints: async () => [{ id: 'cp-1', name: 'Mirante' }]
+  };
+  (controller as unknown as { checkpointService: typeof fakeService }).checkpointService = fakeService;
+
+  const response = createMockResponse();
+  await controller.index({} as Request, response as unknown as Response);
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.headers['Cache-Control'], 'public, s-maxage=300, stale-while-revalidate=86400');
+  assert.deepEqual(response.body, [{ id: 'cp-1', name: 'Mirante' }]);
+});
+
+test('SettingsService usa cache em memória dentro do TTL e invalida via clearSettingsCache', async () => {
+  clearSettingsCache();
+  const originalFrom = supabaseAdmin.from.bind(supabaseAdmin);
+  let dbCalls = 0;
+
+  (supabaseAdmin as unknown as { from: typeof supabaseAdmin.from }).from = (() => ({
+    select: () => ({
+      eq: () => ({
+        maybeSingle: async () => {
+          dbCalls += 1;
+          return { data: { geofence_disabled: true }, error: null };
+        }
+      })
+    })
+  })) as unknown as typeof supabaseAdmin.from;
+
+  try {
+    const service = new SettingsService();
+    const first = await service.getSettings();
+    const second = await service.getSettings();
+
+    assert.equal(first.geofence_disabled, true);
+    assert.equal(second.geofence_disabled, true);
+    assert.equal(dbCalls, 1);
+
+    clearSettingsCache();
+    await service.getSettings();
+    assert.equal(dbCalls, 2);
+  } finally {
+    clearSettingsCache();
+    (supabaseAdmin as unknown as { from: typeof supabaseAdmin.from }).from = originalFrom;
+  }
+});
+
 function createMockResponse() {
   return {
     statusCode: 200,
     body: undefined as unknown,
     headersSent: false,
+    headers: {} as Record<string, string>,
+    setHeader(name: string, value: string) {
+      this.headers[name] = value;
+      return this;
+    },
     status(code: number) {
       this.statusCode = code;
       return this;

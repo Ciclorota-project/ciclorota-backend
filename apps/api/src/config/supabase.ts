@@ -22,6 +22,10 @@ function createConfiguredClient(key: string) {
 
 export const supabaseAdmin = createConfiguredClient(supabaseServiceKey);
 
+// Cliente singleton compartilhado para validação de JWT via getClaims(),
+// preservando o cache em memória do JWKS entre requests na mesma instância.
+export const supabaseAuthClient = createConfiguredClient(supabaseAnonKey);
+
 export function createSupabaseAuthClient() {
   return createConfiguredClient(supabaseAnonKey);
 }

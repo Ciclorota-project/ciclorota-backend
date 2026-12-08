@@ -3,6 +3,11 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "apps/admin-web/dist",
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "apps/api/dist/assets/**"
+    }
+  },
   "rewrites": [
     {
       "source": "/api/(.*)",

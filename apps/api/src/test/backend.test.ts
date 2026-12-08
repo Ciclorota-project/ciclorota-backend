@@ -12,6 +12,7 @@ const { supabaseAdmin } = await import('../config/supabase.js');
 const { AVATAR_MAX_SIZE_BYTES, MAX_FILE_SIZE_BYTES } = await import('../config/upload.js');
 const { CheckpointController } = await import('../controllers/CheckpointController.js');
 const { errorHandler, notFoundHandler } = await import('../middleware/errors.js');
+const { CertificatePdfService } = await import('../services/CertificatePdfService.js');
 const { SettingsService, clearSettingsCache } = await import('../services/SettingsService.js');
 const { HttpError } = await import('../utils/httpError.js');
 const { parsePaginationQuery } = await import('../utils/pagination.js');
@@ -262,6 +263,27 @@ test('SettingsService usa cache em memória dentro do TTL e invalida via clearSe
     clearSettingsCache();
     (supabaseAdmin as unknown as { from: typeof supabaseAdmin.from }).from = originalFrom;
   }
+});
+
+test('CertificatePdfService gera PDF válido incorporando logos e QR Code', async () => {
+  const service = new CertificatePdfService();
+  const fakeCertificateService = {
+    getCertificateDetailsForPdf: async () => ({
+      holder_name: 'Maria Clara Oliveira',
+      issued_at: '2026-10-15T14:30:00.000Z',
+      total_checkpoints: 12,
+      verification_code: 'CICLO-AB12-CD34'
+    })
+  };
+  (service as unknown as { certificateService: typeof fakeCertificateService }).certificateService =
+    fakeCertificateService;
+
+  const result = await service.generateForUser('user-1', 'https://ciclorota.app');
+
+  assert.equal(result.filename, 'certificado-ciclorota-CICLO-AB12-CD34.pdf');
+  assert.equal(result.verificationCode, 'CICLO-AB12-CD34');
+  assert.equal(result.buffer.subarray(0, 5).toString('ascii'), '%PDF-');
+  assert.ok(result.buffer.length > 100_000, `PDF pequeno demais: ${result.buffer.length} bytes`);
 });
 
 function createMockResponse() {

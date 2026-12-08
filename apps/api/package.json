@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "typecheck": "tsc --noEmit",
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node -e \"import('node:fs').then(fs => { fs.rmSync('dist/assets', { recursive: true, force: true }); fs.cpSync('src/assets', 'dist/assets', { recursive: true }); })\"",
     "test": "npm run typecheck && node --import tsx --test src/test/backend.test.ts"
   },
   "dependencies": {

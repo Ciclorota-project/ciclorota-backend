@@ -1,6 +1,14 @@
+import { readFileSync } from 'node:fs';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
 import { CertificateService } from './CertificateService.js';
+
+const LOGO_CICLOROTA_BUFFER = readFileSync(
+  new URL('../assets/certificate/logo-1.jpeg', import.meta.url)
+);
+const LOGO_REDE_PAULISTA_BUFFER = readFileSync(
+  new URL('../assets/certificate/logo-2.png', import.meta.url)
+);
 
 export interface CertificatePdfPayload {
   buffer: Buffer;
@@ -78,12 +86,51 @@ export class CertificatePdfService {
       doc.lineWidth(6).strokeColor(COLOR_DARK).rect(28, 28, pageWidth - 56, pageHeight - 56).stroke();
       doc.lineWidth(1).strokeColor(COLOR_GOLD).rect(40, 40, pageWidth - 80, pageHeight - 80).stroke();
 
+      // Logos oficiais centralizados no topo diretamente sobre o fundo creme.
+      const logo1Height = 50;
+      const logo1Width = 74;
+      const logo2Height = 54;
+      const logo2Width = 115;
+      const gap = 22;
+      const totalLogosWidth = logo1Width + gap + logo2Width;
+      const logosStartX = (pageWidth - totalLogosWidth) / 2;
+      const logosCenterY = 79;
+      const logo1Y = logosCenterY - logo1Height / 2;
+      const logo2Y = logosCenterY - logo2Height / 2;
+
+      doc.save();
+      doc.image(LOGO_CICLOROTA_BUFFER, logosStartX, logo1Y, {
+        fit: [logo1Width, logo1Height],
+        align: 'center',
+        valign: 'center'
+      });
+      doc
+        .lineWidth(0.6)
+        .strokeColor(COLOR_GOLD)
+        .rect(logosStartX, logo1Y, logo1Width, logo1Height)
+        .stroke();
+
+      const dividerX = logosStartX + logo1Width + gap / 2;
+      doc
+        .lineWidth(0.75)
+        .strokeColor(COLOR_GOLD)
+        .moveTo(dividerX, logosCenterY - 22)
+        .lineTo(dividerX, logosCenterY + 22)
+        .stroke();
+
+      doc.image(LOGO_REDE_PAULISTA_BUFFER, logosStartX + logo1Width + gap, logo2Y, {
+        fit: [logo2Width, logo2Height],
+        align: 'center',
+        valign: 'center'
+      });
+      doc.restore();
+
       // Marca dourada no topo.
       doc
         .fillColor(COLOR_GOLD)
         .font('Helvetica-Bold')
         .fontSize(11)
-        .text('CICLOROTA — PASSAPORTE OFICIAL DA MATA ATLÂNTICA', 0, 70, {
+        .text('CICLOROTA — PASSAPORTE OFICIAL DA MATA ATLÂNTICA', 0, 120, {
           align: 'center',
           width: pageWidth
         });
@@ -92,15 +139,15 @@ export class CertificatePdfService {
       doc
         .fillColor(COLOR_DARK)
         .font('Times-Bold')
-        .fontSize(40)
-        .text('CERTIFICADO DE CONCLUSÃO', 0, 110, {
+        .fontSize(38)
+        .text('CERTIFICADO DE CONCLUSÃO', 0, 142, {
           align: 'center',
           width: pageWidth,
           characterSpacing: 1.5
         });
 
       // Régua dourada decorativa.
-      const ruleY = 175;
+      const ruleY = 194;
       doc.lineWidth(2).strokeColor(COLOR_GOLD)
         .moveTo(pageWidth / 2 - 80, ruleY)
         .lineTo(pageWidth / 2 + 80, ruleY)
@@ -111,20 +158,20 @@ export class CertificatePdfService {
         .fillColor(COLOR_MUTED)
         .font('Times-Italic')
         .fontSize(14)
-        .text('Conferido a', 0, 200, { align: 'center', width: pageWidth });
+        .text('Conferido a', 0, 212, { align: 'center', width: pageWidth });
 
       // Nome do ciclista.
       doc
         .fillColor(COLOR_DARK)
         .font('Times-Bold')
-        .fontSize(36)
-        .text(certificate.holder_name, 60, 230, {
+        .fontSize(34)
+        .text(certificate.holder_name, 60, 236, {
           align: 'center',
           width: pageWidth - 120
         });
 
       // Corpo descritivo.
-      const bodyY = 305;
+      const bodyY = 304;
       const body =
         `Por ter concluído integralmente a Rota Oficial Ciclorota — Mata Atlântica, ` +
         `visitando os ${certificate.total_checkpoints} checkpoints oficiais ao longo do trajeto, ` +
@@ -145,22 +192,22 @@ export class CertificatePdfService {
         .fillColor(COLOR_MUTED)
         .font('Helvetica')
         .fontSize(10)
-        .text('EMITIDO EM', 80, pageHeight - 130);
+        .text('EMITIDO EM', 80, pageHeight - 129);
       doc
         .fillColor(COLOR_DARK)
         .font('Helvetica-Bold')
         .fontSize(14)
-        .text(issuedDateLong, 80, pageHeight - 115);
+        .text(issuedDateLong, 80, pageHeight - 114);
       doc
         .fillColor(COLOR_MUTED)
         .font('Helvetica')
         .fontSize(10)
-        .text(`(${issuedDateShort})`, 80, pageHeight - 95);
+        .text(`(${issuedDateShort})`, 80, pageHeight - 94);
 
       // QR Code + código (canto inferior direito).
-      const qrSize = 110;
+      const qrSize = 104;
       const qrX = pageWidth - qrSize - 80;
-      const qrY = pageHeight - qrSize - 130;
+      const qrY = pageHeight - qrSize - 115;
       doc.image(qrPng, qrX, qrY, { width: qrSize, height: qrSize });
 
       doc
